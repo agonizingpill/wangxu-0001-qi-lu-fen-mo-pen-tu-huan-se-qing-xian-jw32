@@ -10,6 +10,13 @@ def seed(conn):
         ON CONFLICT (code) DO NOTHING
         """
     )
+    conn.execute(
+        """
+        INSERT INTO powder_extractors(code,name,shift_start,shift_end,timezone)
+        VALUES ('EX-01','Vela 车间共用抽粉机','08:00:00','17:00:00','Asia/Shanghai')
+        ON CONFLICT (code) DO NOTHING
+        """
+    )
     with conn.cursor() as cursor:
         cursor.executemany(
             """

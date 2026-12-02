@@ -30,7 +30,7 @@ curl -fsS http://127.0.0.1:18420/auth/login \
 | `operator` | `operator-wangxu-demo` | 排换色单、签回收粉隔离、录试片和查询作业 |
 | `viewer` | `viewer-wangxu-demo` | 查询喷房、换色进度、隔离记录和首件交接 |
 
-`SEED_DEMO` 控制启动时装载的本地演示数据。种子包括南侧 `LINE-V7`、北侧 `LINE-V8`、144 条可重放的模拟标样及三个账号。手动种子命令可重复运行。单独执行 Python 时，从 `backend/` 安装 `requirements.txt` 并设置 `DATABASE_URL`、`REDIS_URL`、`PROJECT_ID` 和 `JWT_SECRET`，分别运行 `uvicorn main:app` 和 `python -m core.queue_worker`，用上面的 seed 命令完成数据库初始化。
+`SEED_DEMO` 控制启动时装载的本地演示数据。种子包括南侧 `LINE-V7`、北侧 `LINE-V8`、共用抽粉机 `EX-01`、144 条可重放的模拟标样及三个账号。手动种子命令可重复运行。单独执行 Python 时，从 `backend/` 安装 `requirements.txt` 并设置 `DATABASE_URL`、`REDIS_URL`、`PROJECT_ID` 和 `JWT_SECRET`，分别运行 `uvicorn main:app` 和 `python -m core.queue_worker`，用上面的 seed 命令完成数据库初始化。
 
 ## 车间交接
 
@@ -48,6 +48,13 @@ curl -fsS http://127.0.0.1:18420/auth/login \
 | 隔离及试片 | `POST /changeovers/{code}/isolation`、`POST /changeovers/{code}/coupons`、`GET /changeovers/{code}/cleanout` | 每轮引用唯一已封隔离桶，只登记一张试片，留存各轮证据 |
 | 标样与模型 | `GET /calibration/coverage`、`POST /calibration/references`、`GET /jobs/{job_id}` | 标样以唯一编号追加；词汇覆盖、样本量和标签双类是计算条件 |
 | 首件与交接 | `POST /changeovers/{code}/first-article`、`GET /changeovers/{code}/handoff` | 首件须独立于试片人员、与当前轮和目标颜色一致；色差 ≤1.0 且异色点 ≤2 |
+| 共用抽粉机 | `POST /extractors`、`GET /extractors/{code}/schedule`、`POST /extractors/{code}/reservations`、`POST /extractors/{code}/reservations/{id}/start`、`POST /extractors/{code}/run`、`POST /extractors/{code}/restore` | 单机占用、随时段排程、超时作废与补排 |
+
+## 抽粉机排程
+
+几间喷房共用一台抽粉机，`EX-01` 的班次窗口由 `shift_start`、`shift_end` 与 `timezone` 决定。排换色单时按新旧色和拟定时长用标样估夹色风险：只在同向标样的时长范围内找最短时长，且其估计概率低于现行阈值 `0.45`；找不到就返回 `scheduled: false` 暂不排，不会产生占用。两单同时提交时，后一单顺延到仍能在班次内完成的最早空档。
+
+清线超时指完成时刻晚于预约结束时刻：该机占到本班收工（`occupied_until` 封到班次结束），期间到点仍未开工的预约标记作废。收工后 `restore` 按原预约顺序与原始时长把作废单补到下一班次。恢复对同一作废单至多补排一次，重复调用不新增占用；补排中断后若有直接预约已满足该单，则其被标记 `superseded_by` 并跳过。开工要求设备空闲且预约未过期、未到未来起点、未被超时占用；`schedule` 仅列仍可占用时段的有效预约。
 
 ## 模型口径
 
@@ -57,7 +64,7 @@ curl -fsS http://127.0.0.1:18420/auth/login \
 
 | 路径 | 职责 |
 |---|---|
-| `backend/domain/` | 换色约束、隔离计量、校准样本、模型、独立首件、HTTP 路由 |
+| `backend/domain/` | 换色约束、隔离计量、校准样本、模型、独立首件、抽粉机排程、HTTP 路由 |
 | `backend/migrations/` | PostgreSQL 领域表、唯一索引、外键 |
 | `backend/core/` | JWT、异常映射、请求 ID、审计、队列、心跳 |
 | `backend/scripts/seed_demo.py` | 演示数据初始化、内容指纹 |
